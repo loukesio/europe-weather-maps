@@ -1,0 +1,7 @@
+.RData
+.RDataTmp
+.Rhistory
+.Rproj.user/
+data/raw/
+ggtree_*.png
+.DS_Store

@@ -116,6 +116,23 @@ function lines() {
   $("chart").replaceChildren(g);
 }
 
+// Never leave an old map under a new headline: fade it out until the right one is there
+function showMap(url) {
+  const m = $("map");
+  if (m.getAttribute("src") === url) return;
+  m.onload = () => { m.classList.remove("wait"); ahead(); };
+  m.onerror = () => { m.removeAttribute("src"); };
+  m.src = url;
+  m.classList.toggle("wait", !m.complete);
+}
+const asked = new Set();
+function ahead() {                                        // the days beside this one, and the other two maps of the day
+  for (const [t, i] of [[S.theme, S.i - 1], [S.theme, S.i + 1], ["snow", S.i], ["rain", S.i], ["sun", S.i]]) {
+    if (i < 0 || i >= days.length || asked.has(mapUrl(t, i))) continue;
+    asked.add(mapUrl(t, i)); new Image().src = mapUrl(t, i);
+  }
+}
+
 function draw() {
   const day = days[S.i], [title, sub] = words(day.date), t = T[S.theme];
   document.body.dataset.theme = S.theme;
@@ -123,7 +140,7 @@ function draw() {
   $("date").textContent = long(day.date); $("date").dateTime = day.date;
   $("latest").textContent = S.i === days.length - 1 ? "the last complete day" : "";
   $("title").textContent = title; $("sub").textContent = sub;
-  $("map").src = mapUrl(S.theme, S.i);
+  showMap(mapUrl(S.theme, S.i));
   $("map").alt = `Map of Europe, ${S.theme}, ${long(day.date)}. ${title}.`;
   $("day").value = S.i; $("day").setAttribute("aria-valuetext", long(day.date));
   $("ranktitle").textContent = t.rank; $("linetitle").textContent = t.line;

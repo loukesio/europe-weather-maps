@@ -1,0 +1,71 @@
+name: Daily maps
+
+on:
+  schedule:
+    - cron: "23 7 * * *"     # 07:23 UTC: yesterday's snow file and all four weather model runs are out
+  workflow_dispatch:          # "Run workflow" button
+  push:
+    branches: [main]
+    paths: ["R/**", "run.R", "fetch_ecmwf.py", "requirements.txt", ".github/workflows/daily.yml"]
+
+permissions:
+  contents: write             # to save the numbers and the maps
+
+concurrency:
+  group: daily
+  cancel-in-progress: false
+
+jobs:
+  maps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          packages: |
+            any::terra
+            any::sf
+            any::exactextractr
+            any::httr2
+            any::dplyr
+            any::ggplot2
+            any::ggtext
+            any::patchwork
+            any::ragg
+            any::systemfonts
+            any::scales
+
+      - name: Fill in days that are missing from the last two weeks
+        run: Rscript run.R backfill 14
+
+      - name: Draw the maps
+        run: Rscript run.R
+
+      - name: Save the numbers on main
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add data/history.csv
+          git diff --cached --quiet || git commit -m "Numbers up to $(tail -1 data/history.csv | cut -d, -f1)"
+          git pull --rebase --autostash && git push
+
+      - name: Save the newest maps on the maps branch
+        run: |
+          [ -f maps/snow.png ] || { echo "No new maps"; exit 0; }
+          cp -r maps "$RUNNER_TEMP/out" && cd "$RUNNER_TEMP/out"
+          git init -q -b maps
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add snow.png rain.png sun.png date.txt && git commit -qm "Maps of $(cat date.txt)"
+          # this branch always holds one commit, so the repository stays small
+          git push --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" maps

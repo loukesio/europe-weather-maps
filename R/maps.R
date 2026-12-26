@@ -25,6 +25,16 @@ THEMES <- list(
               source = "ECMWF open data (CC BY 4.0), weather model on a 25 km grid, not measurements")
 )
 
+# Top of the sun scale: about what a clear day brings in southern Europe (35 N) on that date. It moves slowly with the
+# season, so neighbouring days share nearly the same colours. 75% of the solar energy above the atmosphere.
+sun_limit <- function(date, lat = 35 * pi / 180) {
+  n <- as.integer(format(date, "%j"))
+  dec <- 0.409 * sin(2 * pi * n / 365 - 1.39); ws <- acos(-tan(lat) * tan(dec))
+  toa <- 24 / pi * 1.361 * (1 + 0.033 * cos(2 * pi * n / 365)) *
+    (ws * sin(lat) * sin(dec) + cos(lat) * cos(dec) * sin(ws))
+  round(0.75 * toa, 1)
+}
+
 nice_date <- function(d) paste(as.integer(format(d, "%d")), month.name[as.integer(format(d, "%m"))], format(d, "%Y"))
 with_the <- function(x) ifelse(x %in% c("UK", "Netherlands"), paste("the", x), x)
 sentence <- function(x) paste0(toupper(substr(x, 1, 1)), substring(x, 2))
@@ -67,33 +77,51 @@ wording <- function(theme, date, day, week) {
                            sentence(with_the(top$country)), num(top$sun_kwh, 1), num(eu$sun_kwh, 1)))))
 }
 
-draw_map <- function(theme, date, layer, countries, day, week) {
-  th <- THEMES[[theme]]; txt <- wording(theme, date, day, week)
-  use <- countries[countries$counted, ]; rest <- countries[!countries$counted, ]
-  r <- terra::mask(layer, terra::vect(use)); names(r) <- "v"
-  if (theme == "snow") r <- terra::subst(r, 0, NA)
-  if (theme == "rain") r <- terra::ifel(r < 1, NA, r)
-  d <- terra::as.data.frame(r, xy = TRUE, na.rm = FALSE)
-
+fill_scale <- function(theme, date) {
+  th <- THEMES[[theme]]
   key <- guide_colourbar(theme = theme(legend.key.width = unit(5.2, "cm"), legend.key.height = unit(0.22, "cm"),
                                        legend.ticks = element_blank()))
-  fill <- switch(theme,
+  switch(theme,
     snow = scale_fill_gradient(low = "white", high = "white", na.value = "transparent", guide = "none"),
     rain = scale_fill_stepsn(colours = th$cols, breaks = th$breaks[-1], limits = c(1, 80), transform = "log10",
                              oob = scales::squish, na.value = "transparent", name = "mm of rain, from 1 mm",
                              guide = guide_coloursteps(theme = theme(legend.key.width = unit(5.2, "cm"),
                                                                      legend.key.height = unit(0.22, "cm")))),
-    sun = scale_fill_gradientn(colours = th$cols, limits = c(0, max(1, quantile(d$v, 0.999, na.rm = TRUE))), oob = scales::squish,
+    sun = scale_fill_gradientn(colours = th$cols, limits = c(0, sun_limit(date)), oob = scales::squish,
                                na.value = "transparent", name = "kWh per m²", guide = key))
+}
 
-  map <- ggplot() +
-    geom_sf(data = rest, fill = PAL$other, colour = NA) +
-    geom_sf(data = use, fill = PAL$land, colour = NA) +
-    geom_raster(data = d, aes(x, y, fill = v)) +
-    geom_sf(data = use, fill = NA, colour = if (theme == "snow") "#8B95A3" else PAL$line, linewidth = 0.22) +
-    fill +
-    coord_sf(crs = CRS_EU, xlim = c(WINDOW[1], WINDOW[2]), ylim = c(WINDOW[3], WINDOW[4]), expand = FALSE, datum = NA) +
-    theme_void(base_family = "Map Text") +
+# The raster as a data frame: counted countries only, nothing where there is no snow or less than 1 mm of rain
+map_cells <- function(theme, layer, use) {
+  r <- terra::mask(layer, terra::vect(use)); names(r) <- "v"
+  if (theme == "snow") r <- terra::subst(r, 0, NA)
+  if (theme == "rain") r <- terra::ifel(r < 1, NA, r)
+  terra::as.data.frame(r, xy = TRUE, na.rm = FALSE)
+}
+map_layers <- function(theme, date, layer, countries) {
+  use <- countries[countries$counted, ]; rest <- countries[!countries$counted, ]
+  list(geom_sf(data = rest, fill = PAL$other, colour = NA),
+       geom_sf(data = use, fill = PAL$land, colour = NA),
+       geom_raster(data = map_cells(theme, layer, use), aes(x, y, fill = v)),
+       geom_sf(data = use, fill = NA, colour = if (theme == "snow") "#8B95A3" else PAL$line, linewidth = 0.22),
+       fill_scale(theme, date),
+       coord_sf(crs = CRS_EU, xlim = c(WINDOW[1], WINDOW[2]), ylim = c(WINDOW[3], WINDOW[4]), expand = FALSE, datum = NA),
+       theme_void(base_family = "Map Text"))
+}
+
+# The bare map for the web page: one pixel per 4 km cell, no text
+save_web_map <- function(theme, date, layer, countries, file) {
+  p <- ggplot() + map_layers(theme, date, layer, countries) +
+    theme(legend.position = "none", plot.background = element_rect(fill = PAL$night, colour = NA))
+  ggsave(file, p, width = 1300, height = 1038, units = "px", dpi = 200, device = ragg::agg_webp, lossy = TRUE, quality = 85,
+         bg = PAL$night)
+}
+
+draw_map <- function(theme, date, layer, countries, day, week) {
+  th <- THEMES[[theme]]; txt <- wording(theme, date, day, week)
+  fill <- fill_scale(theme, date)
+
+  map <- ggplot() + map_layers(theme, date, layer, countries) +
     theme(legend.position = "inside", legend.position.inside = c(0.01, 0.76), legend.justification = c(0, 1),
           legend.direction = "horizontal", legend.title.position = "top",
           legend.title = element_text(size = 9, colour = PAL$soft),

@@ -6,10 +6,12 @@ on:
   workflow_dispatch:          # "Run workflow" button
   push:
     branches: [main]
-    paths: ["R/**", "run.R", "fetch_ecmwf.py", "requirements.txt", ".github/workflows/daily.yml"]
+    paths: ["R/**", "site/**", "build_site.sh", "run.R", "fetch_ecmwf.py", "requirements.txt", ".github/workflows/daily.yml"]
 
 permissions:
   contents: write             # to save the numbers and the maps
+  pages: write                # to publish the web page
+  id-token: write
 
 concurrency:
   group: daily
@@ -19,6 +21,9 @@ jobs:
   maps:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v5
 
@@ -45,8 +50,14 @@ jobs:
             any::systemfonts
             any::scales
 
-      - name: Fill in days that are missing from the last two weeks
-        run: Rscript run.R backfill 14
+      - name: Get the maps of the last days back
+        run: |
+          mkdir -p web
+          if git fetch --depth 1 origin maps; then git archive FETCH_HEAD | tar -x -C "$RUNNER_TEMP"; fi
+          if [ -d "$RUNNER_TEMP/days" ]; then mv "$RUNNER_TEMP/days" web/days; fi
+
+      - name: Fill in days that are missing from the last 30
+        run: Rscript run.R backfill 30
 
       - name: Draw the maps
         run: Rscript run.R
@@ -59,13 +70,27 @@ jobs:
           git diff --cached --quiet || git commit -m "Numbers up to $(tail -1 data/history.csv | cut -d, -f1)"
           git pull --rebase --autostash && git push
 
-      - name: Save the newest maps on the maps branch
+      - name: Save the maps on the maps branch
         run: |
           [ -f maps/snow.png ] || { echo "No new maps"; exit 0; }
-          cp -r maps "$RUNNER_TEMP/out" && cd "$RUNNER_TEMP/out"
-          git init -q -b maps
+          out="$RUNNER_TEMP/out"; mkdir "$out"
+          cp maps/snow.png maps/rain.png maps/sun.png maps/date.txt "$out" && cp -r web/days "$out/days"
+          cd "$out" && git init -q -b maps
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add snow.png rain.png sun.png date.txt && git commit -qm "Maps of $(cat date.txt)"
+          git add . && git commit -qm "Maps up to $(cat date.txt)"
           # this branch always holds one commit, so the repository stays small
           git push --force "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" maps
+
+      - name: Put the web page together
+        id: site
+        run: |
+          [ -f maps/snow.png ] || { echo "No new maps"; exit 0; }
+          sh build_site.sh && echo "ready=yes" >> "$GITHUB_OUTPUT"
+      - if: steps.site.outputs.ready == 'yes'
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+      - if: steps.site.outputs.ready == 'yes'
+        id: deploy
+        uses: actions/deploy-pages@v4

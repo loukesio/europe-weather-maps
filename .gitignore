@@ -6,3 +6,5 @@ data/raw/
 maps/
 ggtree_*.png
 .DS_Store
+web/
+_site/

@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Snow, rain and sun over Europe, day by day</title>
+<meta name="description" content="Daily maps of snow, rain and sun over Europe, with every country ranked and the last weeks to compare.">
+<meta property="og:title" content="Snow, rain and sun over Europe, day by day">
+<meta property="og:description" content="Daily maps of Europe, redrawn every morning.">
+<meta property="og:image" content="https://loukesio.github.io/europe-weather-maps/latest/snow.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0E1116">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%230E1116'/><circle cx='16' cy='16' r='8' fill='%23FFC53D'/></svg>">
+<link rel="preload" href="fonts/Oswald-Bold.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body data-theme="snow">
+<main>
+  <header>
+    <p class="kicker">Europe, day by day</p>
+    <p class="date"><time id="date">&nbsp;</time> <span id="latest" class="note"></span></p>
+    <div class="themes" role="group" aria-label="Choose a map">
+      <button type="button" data-t="snow">Snow</button>
+      <button type="button" data-t="rain">Rain</button>
+      <button type="button" data-t="sun">Sun</button>
+    </div>
+    <h1 id="title" aria-live="polite">&nbsp;</h1>
+    <p id="sub" class="sub">&nbsp;</p>
+  </header>
+
+  <div class="cols">
+    <section class="mapcol" aria-label="Map and chart">
+      <figure>
+        <img id="map" width="1300" height="1038" alt="">
+        <figcaption id="legend"></figcaption>
+      </figure>
+      <div class="slider">
+        <button type="button" id="play">Play</button>
+        <div class="track">
+          <input type="range" id="day" min="0" max="0" value="0" aria-label="Day">
+          <div class="ends"><span id="first"></span><span id="last"></span></div>
+        </div>
+      </div>
+      <section class="lines" aria-labelledby="linetitle">
+        <div class="linehead">
+          <h2 id="linetitle"></h2>
+          <label>Country <select id="country"></select></label>
+        </div>
+        <p class="keys"><span class="key eu"></span>Europe <span class="key ct"></span><span id="ctname"></span></p>
+        <div id="chart"></div>
+      </section>
+    </section>
+
+    <section class="rank" aria-labelledby="ranktitle">
+      <h2 id="ranktitle"></h2>
+      <p class="note">Click a country to see it in the chart.</p>
+      <ol id="bars"></ol>
+    </section>
+  </div>
+
+  <footer>
+    <h2>About the maps</h2>
+    <p>The maps are redrawn every morning and show the last complete day.</p>
+    <ul>
+      <li><b>Snow</b> is the daily analysis of the <a href="https://doi.org/10.7265/N52R3PMC">U.S. National Ice Center</a>, on a 4 km grid. Specialists draw it from satellites and ground stations.</li>
+      <li><b>Rain and sun</b> come from the <a href="https://www.ecmwf.int/en/forecasts/datasets/open-data">ECMWF weather model</a> (open data, CC BY 4.0), on a 25 km grid. They are model values, not measurements: a single town can differ a lot, above all for rain. Snowfall is not counted as rain.</li>
+      <li><b>Europe</b> means every European country of at least 2,000 km², plus Cyprus. Russia and Turkey are not counted, because most of their land is outside the map.</li>
+      <li>The top of the sun scale is a clear day in southern Europe at that time of year.</li>
+    </ul>
+    <p>Posters of the newest day: <a href="latest/snow.png">snow</a>, <a href="latest/rain.png">rain</a>, <a href="latest/sun.png">sun</a>. All numbers: <a href="history.csv">history.csv</a>. Code: <a href="https://github.com/loukesio/europe-weather-maps">GitHub</a>. Borders: Natural Earth, adapted.</p>
+    <p>Made by <a href="https://loukesio.github.io">Loukas Theodosiou</a> in R and ggplot2.</p>
+  </footer>
+</main>
+<div id="tip" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
